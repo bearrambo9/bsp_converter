@@ -367,17 +367,21 @@ local function importFiles()
 	end
 end
 
+-- the menu's actions are created ONCE (a plugin may create each action id only once); every click rebuilds the menu
+-- from them, showing the enabled or the disabled auto-importer entry
 local menu = plugin:CreatePluginMenu("BspImporterMenu", "BSP Importer")
+local importAction = plugin:CreatePluginAction("BspImporterImport", "Import maps", "Import converted map files", "", false)
+local autoOnAction = plugin:CreatePluginAction("BspImporterAutoOn", "Auto importer enabled  \u{2713}", "Turn the auto importer off", "", false)
+local autoOffAction = plugin:CreatePluginAction("BspImporterAutoOff", "Auto importer disabled", "Turn the auto importer on", "", false)
 button.Click:Connect(function()
 	menu:Clear()
-	local importAction = menu:AddNewAction("BspImporterImport", "Import maps")
-	local autoAction = menu:AddNewAction("BspImporterAuto",
-		enabled and "Auto importer enabled  \u{2713}" or "Auto importer disabled")
+	menu:AddAction(importAction)
+	menu:AddAction(enabled and autoOnAction or autoOffAction)
 	local action = menu:ShowAsync()
 	button:SetActive(false)
 	if action == importAction then
 		task.spawn(importFiles)
-	elseif action == autoAction then
+	elseif action == autoOnAction or action == autoOffAction then
 		enabled = not enabled
 		plugin:SetSetting("BspAutoImport", enabled)
 		print("[BspImporter] auto importer " .. (enabled and "enabled" or "disabled"))
