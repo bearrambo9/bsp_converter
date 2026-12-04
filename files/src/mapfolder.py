@@ -416,6 +416,29 @@ def build(bsp, name, rows, exposure, linear_to_srgb8, decode_luxels, lightmapped
         big = max(clusters(side), key=len)
         mid = [sum(side[j][i] for j in big) / len(big) for i in range(3)]
         home = list(min((side[j] for j in big), key=lambda p: math.dist(p, mid)))
+    # checkpoint volumes (2026-12-04): 1 = the box around the spawns (the same group MapSpawn comes from: feet 0.5 below,
+    # 6.1 above, 2 studs out to the sides), then the map's own trigger_momentum_timer_checkpoint brushes in
+    # checkpoint_number order. Written as the Checkpoints ModuleScript below (data only; the BspEditor plugin reads and
+    # edits the same format).
+    checkpoints = []
+    if side:
+        grp = [side[j] for j in big]
+        lo_ = [min(p[i] for p in grp) for i in range(3)]
+        hi_ = [max(p[i] for p in grp) for i in range(3)]
+        checkpoints.append(([lo_[0] - 2, lo_[1] - 0.5, lo_[2] - 2], [hi_[0] + 2, hi_[1] + 6.1, hi_[2] + 2], True))
+    own = []
+    for r in rows:
+        if r.get("classname") == "trigger_momentum_timer_checkpoint":
+            box = model_box(bsp, r)
+            if box:
+                c, sz = box
+                try:
+                    n = float(r.get("checkpoint_number") or 1e9)
+                except ValueError:
+                    n = 1e9
+                own.append((n, [c[i] - sz[i] / 2 for i in range(3)], [c[i] + sz[i] / 2 for i in range(3)]))
+    for _, lo_, hi_ in sorted(own, key=lambda e: e[0]):
+        checkpoints.append((lo_, hi_, False))
     spawns.append(part(w, "MapSpawn", look_cf([home[0], round(home[1] + 0.1, 3), home[2]], [centre[0] + 0.01, home[1] + 0.1, centre[2] + 1]),
                        [4, 0.2, 4]))
     mins = [float(x) for x in bsp.models[0]["mins"]]
@@ -522,13 +545,28 @@ def build(bsp, name, rows, exposure, linear_to_srgb8, decode_luxels, lightmapped
         val("StringValue", "MapName", name), val("StringValue", "Author", ""), val("StringValue", "GameMode", mode),
         val("StringValue", "Scale", "16 Source units = 1 stud"), val("StringValue", "Converter", "tools/bsp_converter"),
         val("NumberValue", "SpawnsT", len(spawn_pts["T"])), val("NumberValue", "SpawnsCT", len(spawn_pts["CT"]))]))
-    xml = "".join([info, thumb, entity_data, probe_mod, lighting,
+    def num(v):
+        v = round(float(v), 2)
+        return str(int(v)) if v == int(v) else str(v)
+
+    cp_lines = []
+    for i, (lo_, hi_, from_spawns) in enumerate(checkpoints, 1):
+        mins = [-hi_[0] * 16, lo_[2] * 16, lo_[1] * 16]
+        maxs = [-lo_[0] * 16, hi_[2] * 16, hi_[1] * 16]
+        cp_lines.append("\t{ Number = %d, Min = Vector3.new(%s), Max = Vector3.new(%s), SourceMins = { %s }, SourceMaxs = { %s }%s }," % (
+            i, ", ".join(num(v) for v in lo_), ", ".join(num(v) for v in hi_), ", ".join(num(v) for v in mins),
+            ", ".join(num(v) for v in maxs), ", FromSpawns = true" if from_spawns else ""))
+    cp_mod = w.item("ModuleScript", "Checkpoints", '<ProtectedString name="Source"><![CDATA['
+                    "-- Checkpoint volumes (BspEditor / bsp_converter): axis-aligned boxes, Min / Max in studs, numbered 1..n;\n"
+                    "-- 1 = the box around the spawns. Map data only: nothing in the game reads it yet.\nreturn {\n"
+                    + "\n".join(cp_lines) + "\n}\n]]></ProtectedString>")
+    xml = "".join([info, thumb, entity_data, probe_mod, lighting, cp_mod,
                    w.folder("Collision", [w.folder("Solid", solids), w.folder("Ladders", ladders)]),
                    w.folder("Triggers", triggers), w.folder("SpawnMarkers", spawns), w.folder("WeaponSpawns", weapon_parts)])
     folder_attrs = {"LightmapBaked": True, "BspPackage": True}
     if mode:
         folder_attrs["GameMode"] = mode
-    summary = {"triggers": len(triggers), "entity_solids": len(solids), "ladders": len(ladders),
+    summary = {"checkpoints": len(checkpoints), "triggers": len(triggers), "entity_solids": len(solids), "ladders": len(ladders),
                "spawns": {k: len(v) for k, v in spawn_pts.items()}, "weapons": len(weapon_parts), "doors": len(doors),
                "buttons": len(buttons), "makers": len(makers), "light_probes": nprobes, "game_mode": mode,
                "unsupported_brush_entities": unsupported}
