@@ -27,6 +27,10 @@ ServerStorage.BspPackages.<map> (never over an existing map: a duplicate gets `_
 converter updates itself (your own edits to its files are stashed, not lost) and starts on the new version without
 asking. **To release: push your changes and raise `VERSION`.**
 
+Every run also checks the installed BspImporter Studio plugin: if it differs from the converter's copy (an update
+changed it), it is replaced and the converter tells you to restart Studio. It never installs the plugin unless you
+said yes to it.
+
 ## Layout
 
     bsp_converter.bat     the only thing to open

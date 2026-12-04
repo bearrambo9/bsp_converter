@@ -127,18 +127,41 @@ def plugin_installed():
     return bool(d) and os.path.isfile(os.path.join(d, PLUGIN_FILE))
 
 
+def plugin_xml():
+    with open(PLUGIN_SOURCE, encoding="utf-8") as f:
+        src = f.read()
+    src = src.replace("]]>", "]] >")  # never inside this file, but CDATA must not end early
+    return ('<roblox version="4"><Item class="Script" referent="RBX0"><Properties>'
+            '<string name="Name">BspImporter</string>'
+            f'<ProtectedString name="Source"><![CDATA[{src}]]></ProtectedString>'
+            '</Properties></Item></roblox>')
+
+
+def refresh_plugin():
+    """Every run: an INSTALLED BspImporter that differs from this version's (an update changed it) is replaced, so
+    plugin fixes reach Studio too. Never installs it when the user has not; any error: left as it is."""
+    d = plugins_dir()
+    if not d or not plugin_installed():
+        return
+    path = os.path.join(d, PLUGIN_FILE)
+    try:
+        xml = plugin_xml()
+        with open(path, encoding="utf-8") as f:
+            if f.read() == xml:
+                return
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(xml)
+    except OSError:
+        return
+    say("the BspImporter Studio plugin was updated. If Roblox Studio is open, restart it to load the new version.")
+
+
 def install_plugin():
     d = plugins_dir()
     if not d:
         say("Studio's Plugins folder is only known on Windows and macOS: skipped.")
         return False
-    with open(PLUGIN_SOURCE, encoding="utf-8") as f:
-        src = f.read()
-    src = src.replace("]]>", "]] >")  # never inside this file, but CDATA must not end early
-    xml = ('<roblox version="4"><Item class="Script" referent="RBX0"><Properties>'
-           '<string name="Name">BspImporter</string>'
-           f'<ProtectedString name="Source"><![CDATA[{src}]]></ProtectedString>'
-           '</Properties></Item></roblox>')
+    xml = plugin_xml()
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, PLUGIN_FILE), "w", encoding="utf-8") as f:
         f.write(xml)
@@ -742,6 +765,7 @@ def main(argv):
     self_update(argv, settings)
     if not first_run(settings):
         return 1
+    refresh_plugin()
     queue = [a for a in argv if a.lower().endswith(".bsp")]  # files dropped onto bsp_converter.bat
     while True:
         try:
