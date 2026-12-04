@@ -1,0 +1,25 @@
+# never commit: the owner's Open Cloud key
+config.json
+*.key
+
+# per-PC state and Python caches
+.bsp_converter.json
+__pycache__/
+*.pyc
+
+# conversion results and local backups
+output/
+backups/
+*_package.rbxmx
+*_collision.rbxmx
+*_report.json
+
+# maps and Valve content (not ours to redistribute): your own CS:GO install provides them
+*.bsp
+*.bsp.bz2
+*.vpk
+files/assets/shared/
+files/assets/shared.zip
+
+# the numbered asset-id folder left by a publish run
+[0-9]*,[0-9]*/
